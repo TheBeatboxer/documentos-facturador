@@ -26,7 +26,7 @@ tests/
 - `invoice_lines(id, invoice_id fk, description text, quantity numeric(12,2), unit_price_cents bigint)`
 - `attempts(id, invoice_id fk, result text, detail text, created_at)`
 
-`status`: `sending | accepted | rejected | no_response` (con CHECK). El borrador vive en el navegador y no consume número.
+`status`: `sending | accepted | rejected | no_response` (con CHECK). `schema.sql` inserta el contador inicial en `0` (`ON CONFLICT DO NOTHING`) y `db:reset` lo reinicia a `0` junto con las tablas. El borrador vive en el navegador y no consume número.
 
 ## API
 | Ruta | Uso |
@@ -45,14 +45,14 @@ tests/
    - Incrementar contador, insertar factura y líneas, `COMMIT`.
 2. Enviar al simulador FUERA de la transacción (en `try/catch` para pasar a `no_response` ante error o timeout) y guardar el resultado en `invoices` y `attempts`.
 
-Corregir (`PUT /api/invoices/:id`): `UPDATE ... WHERE id=$1 AND status='rejected'`. Si no actualiza fila, rechazar (una factura `accepted` es inmutable y una `no_response` solo admite reintento).
+Corregir (`PUT /api/invoices/:id`): en una transacción, `UPDATE ... WHERE id=$1 AND status='rejected'` actualizando líneas, totales, huella, `sim_mode` (acepta un nuevo `simMode`) y `status='sending'`. Si no actualiza fila, rechazar (una factura `accepted` es inmutable y una `no_response` solo admite reintento). Luego enviar al simulador fuera de la transacción.
 
 Reintentar: `UPDATE ... SET status='sending' WHERE id=$1 AND (status='no_response' OR (status='sending' AND updated_at < now() - interval '30 seconds')) RETURNING *`. Si no devuelve fila, no se envía.
 
 ## Simulador
 `send(invoice, mode)` con límite de espera controlado de 3 s. Deriva intentos previos y códigos de confirmación desde PostgreSQL (`attempts` e `invoices`), nunca desde memoria.
 - Es idempotente por número: si la factura ya tiene `confirmation_code`, devuelve el mismo código sin reenviar.
-- `automatico`: rechaza con «Falta describir el servicio» si una descripción normalizada (sin números, signos ni mayúsculas) está vacía o coincide con frases genéricas (`"servicio"`, `"servicios"`, `"hora de servicio"`, `"horas de servicio"`, `"servicio por hora"`); en otro caso acepta.
+- `automatico`: rechaza con «Falta describir el servicio» si una descripción normalizada (sin números, signos ni mayúsculas) está vacía o coincide con frases genéricas (`"servicio"`, `"servicios"`, `"hora de servicio"`, `"horas de servicio"`, `"servicio por hora"`, `"de servicio"`); en otro caso acepta.
 - `aceptar`, `rechazar`: fuerzan el resultado.
 - `sin_respuesta_primera`: si no existen intentos previos en `attempts` para esa factura, no responde; los siguientes aplican `automatico`.
 
