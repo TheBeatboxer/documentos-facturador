@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { ExtractionResult } from "@/ai/schema";
 import type { InvoiceDetail } from "@/db/invoices";
+import type { OrderWarning } from "@/domain/order-warnings";
 import {
   formatInvoiceNumber,
   parseDiscountPercent,
@@ -75,6 +76,9 @@ export function FacturarClient() {
   } | null>(null);
 
   const [draft, setDraft] = useState<DraftState | null>(null);
+  const [blockingWarnings, setBlockingWarnings] = useState<
+    (OrderWarning & { resolved: boolean })[]
+  >([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [duplicateNotice, setDuplicateNotice] = useState<{
@@ -112,6 +116,12 @@ export function FacturarClient() {
         fallbackManual: extraction.fallbackManual,
         errorMensaje: extraction.errorMensaje,
       });
+      setBlockingWarnings(
+        (extraction.blockingWarnings ?? []).map((w) => ({
+          ...w,
+          resolved: false,
+        }))
+      );
       setDraft(extractionToDraft(extraction, key));
     } catch {
       setExtractError(
@@ -126,9 +136,22 @@ export function FacturarClient() {
   const handleManualDraft = () => {
     setExtractError(null);
     setExtractionMeta(null);
+    setBlockingWarnings([]);
     setDuplicateNotice(null);
     setSubmitError(null);
     setDraft((prev) => prev ?? createBlankDraft());
+  };
+
+  const resolveWarning = (
+    warningId: string,
+    patchDraft?: (current: DraftState) => DraftState
+  ) => {
+    if (patchDraft) {
+      setDraft((prev) => (prev ? patchDraft(prev) : prev));
+    }
+    setBlockingWarnings((prev) =>
+      prev.map((w) => (w.id === warningId ? { ...w, resolved: true } : w))
+    );
   };
 
   const submitDraft = async (confirmDuplicate: boolean) => {
@@ -186,6 +209,7 @@ export function FacturarClient() {
     setOrderText("");
     setExtractError(null);
     setExtractionMeta(null);
+    setBlockingWarnings([]);
     setDraft(null);
     setDuplicateNotice(null);
     setSubmitError(null);
@@ -363,6 +387,134 @@ export function FacturarClient() {
             </div>
           )}
 
+          {blockingWarnings.some((w) => !w.resolved) && (
+            <div className="space-y-3">
+              {blockingWarnings
+                .filter((w) => !w.resolved)
+                .map((w) => (
+                  <div
+                    key={w.id}
+                    role="alert"
+                    className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-2.5 text-sm text-amber-950"
+                  >
+                    <p className="font-semibold">
+                      Requiere confirmación antes de enviar
+                    </p>
+                    <p className="text-xs leading-relaxed">{w.message}</p>
+
+                    {w.type === "total_vs_unit" && (
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <button
+                          type="button"
+                          onClick={() => resolveWarning(w.id)}
+                          className="rounded-lg border border-amber-400 bg-white px-3 py-2 text-xs font-semibold text-amber-950 hover:bg-amber-100"
+                        >
+                          Es precio unitario
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            resolveWarning(w.id, (prev) => ({
+                              ...prev,
+                              lineas: prev.lineas.map((line, idx) =>
+                                idx === w.lineIndex
+                                  ? {
+                                      ...line,
+                                      precioText: (
+                                        w.amount / w.quantity
+                                      ).toFixed(2),
+                                    }
+                                  : line
+                              ),
+                            }))
+                          }
+                          className="rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-700"
+                        >
+                          Es el total (dividir entre {w.quantity})
+                        </button>
+                      </div>
+                    )}
+
+                    {w.type === "ambiguous_dot_thousands" && (
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            resolveWarning(w.id, (prev) => ({
+                              ...prev,
+                              lineas:
+                                w.lineIndex === null
+                                  ? prev.lineas
+                                  : prev.lineas.map((line, idx) =>
+                                      idx === w.lineIndex
+                                        ? {
+                                            ...line,
+                                            precioText: String(
+                                              w.thousandsValue
+                                            ),
+                                          }
+                                        : line
+                                    ),
+                            }))
+                          }
+                          className="rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-700"
+                        >
+                          Usar {w.thousandsValue.toLocaleString("en-US")} (miles)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            resolveWarning(w.id, (prev) => ({
+                              ...prev,
+                              lineas:
+                                w.lineIndex === null
+                                  ? prev.lineas
+                                  : prev.lineas.map((line, idx) =>
+                                      idx === w.lineIndex
+                                        ? {
+                                            ...line,
+                                            precioText: w.decimalValue.toFixed(2),
+                                          }
+                                        : line
+                                    ),
+                            }))
+                          }
+                          className="rounded-lg border border-amber-400 bg-white px-3 py-2 text-xs font-semibold text-amber-950 hover:bg-amber-100"
+                        >
+                          Usar {w.decimalValue.toFixed(2)} (decimal)
+                        </button>
+                      </div>
+                    )}
+
+                    {w.type === "foreign_currency" && (
+                      <button
+                        type="button"
+                        onClick={() => resolveWarning(w.id)}
+                        className="rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-700"
+                      >
+                        Ya escribí los precios en RD$
+                      </button>
+                    )}
+
+                    {w.type === "discount_out_of_range" && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          resolveWarning(w.id, (prev) => ({
+                            ...prev,
+                            descuentoText: "0",
+                          }))
+                        }
+                        className="rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-700"
+                      >
+                        Entendido, continuar sin ese descuento
+                      </button>
+                    )}
+                  </div>
+                ))}
+            </div>
+          )}
+
           <DraftEditor
             draft={draft}
             onChange={(next) => {
@@ -373,6 +525,9 @@ export function FacturarClient() {
             isSubmitting={isSubmitting}
             submitLabel="Confirmar y enviar"
             submitError={submitError}
+            unresolvedWarningsCount={
+              blockingWarnings.filter((w) => !w.resolved).length
+            }
           />
         </section>
       )}

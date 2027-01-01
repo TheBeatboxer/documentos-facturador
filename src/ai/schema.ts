@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { OrderWarning } from "@/domain/order-warnings";
 
 export const MAX_ORDER_TEXT_LENGTH = 1000;
 
@@ -63,6 +64,7 @@ export interface ExtractionResult {
   advertencias: string[];
   fallbackManual?: boolean;
   errorMensaje?: string;
+  blockingWarnings?: OrderWarning[];
 }
 
 /**

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getExtractor } from "@/ai/extractor";
 import { extractRequestSchema } from "@/ai/schema";
+import { analyzeOrderWarnings } from "@/domain/order-warnings";
 
 export async function POST(request: Request): Promise<NextResponse> {
   let body: unknown;
@@ -22,5 +23,6 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   const extractor = getExtractor();
   const draft = await extractor.extract(parsed.data.text);
-  return NextResponse.json(draft);
+  const blockingWarnings = analyzeOrderWarnings(parsed.data.text, draft);
+  return NextResponse.json({ ...draft, blockingWarnings });
 }

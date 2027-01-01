@@ -20,6 +20,7 @@ interface DraftEditorProps {
   isSubmitting: boolean;
   submitLabel: string;
   submitError?: string | null;
+  unresolvedWarningsCount?: number;
 }
 
 function computePreviewTotals(draft: DraftState) {
@@ -58,9 +59,13 @@ export function DraftEditor({
   isSubmitting,
   submitLabel,
   submitError,
+  unresolvedWarningsCount = 0,
 }: DraftEditorProps) {
   const validationErrors = getDraftValidationErrors(draft);
-  const canSubmit = validationErrors.length === 0 && !isSubmitting;
+  const canSubmit =
+    validationErrors.length === 0 &&
+    unresolvedWarningsCount === 0 &&
+    !isSubmitting;
   const preview = computePreviewTotals(draft);
 
   const updateLine = (index: number, patch: Partial<DraftLineState>) => {
@@ -409,6 +414,19 @@ export function DraftEditor({
               <li key={err}>{err}</li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {unresolvedWarningsCount > 0 && (
+        <div
+          role="alert"
+          className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-medium text-amber-900"
+        >
+          Hay {unresolvedWarningsCount}{" "}
+          {unresolvedWarningsCount === 1
+            ? "aviso pendiente"
+            : "avisos pendientes"}{" "}
+          por resolver arriba antes de poder confirmar.
         </div>
       )}
 

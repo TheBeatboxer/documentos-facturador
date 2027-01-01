@@ -13,8 +13,8 @@ Ejecutar en orden con la base limpia. Anotar en el Excel lo que la app haga de v
 | 8 | - | aviso de duplicado del caso 1; no confirmar | | | | |
 
 ## Caso propio (llenar solo con un fallo real)
-Entrada:
-Qué falló:
-Causa:
-Corrección:
-Prueba agregada:
+Entrada: `Factúrale a Muebles Norte 2 sillas por RD$3,000, más ITBIS.` (junto con `RD$1.500` y `US$50` detectados en Fase 7)
+Qué falló: La IA devolvió `cantidad: 2, precioUnitario: 3000` sin advertir que `"por RD$3,000"` podía ser el monto total (duplicando el cobro a RD$6,000); tampoco advirtió en `US$50` ni en `RD$1.500`.
+Causa: Confiar únicamente en que el modelo LLM emitiera `advertencias` en el JSON.
+Corrección: Se creó la función pura `analyzeOrderWarnings` en `src/domain/order-warnings.ts` que revisa determinísticamente el texto original y el borrador, integrada en `POST /api/extract` y bloqueando confirmar en `/facturar` hasta que la persona elija o confirme.
+Prueba agregada: `tests/domain/order-warnings.test.ts` (reproduce los 4 avisos y verifica que los pedidos 1, 2, 5, 6 y 7 del set no generan avisos nuevos).
