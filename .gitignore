@@ -35,3 +35,7 @@ pnpm-debug.log*
 # Archivos originales de la prueba (no subir al repositorio)
 Prueba*Pasante Full Stack*
 Set de pruebas - Pasante Full Stack*
+
+~$*
+*.xlsx
+*.pdf
